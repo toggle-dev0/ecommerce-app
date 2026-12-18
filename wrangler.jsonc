@@ -18,6 +18,8 @@
     "enabled": true
   },
   "vars": {
+    "NEXT_PUBLIC_APP_URL": "https://workers.dev",
+    "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "pk_test_ed42d93092d0d8fb23775c6285c4d52caea6be14",
     "NEXT_PUBLIC_STORE_CURRENCY": "NGN"
   }
 }

@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum FulfillmentStatus {
+  PENDING
+  PAID
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  authUserId   String?  @unique
+  email        String   @unique
+  name         String
+  passwordHash String?
+  role         Role     @default(CUSTOMER)
+  phone        String?
+  addressLine1 String?
+  city         String?
+  state        String?
+  postalCode   String?
+  country      String   @default("Nigeria")
+  reviews      Review[]
+  orders       Order[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String
+  sortOrder   Int       @default(0)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Product {
+  id                String      @id @default(cuid())
+  slug              String      @unique
+  name              String
+  subtitle          String
+  description       String
+  keyIngredients    String
+  skinTypes         String
+  volume            String
+  priceNgn          Int
+  stock             Int         @default(0)
+  lowStockThreshold Int         @default(5)
+  imageUrl          String
+  isFeatured        Boolean     @default(false)
+  isArchived        Boolean     @default(false)
+  ratingAvg         Float       @default(0)
+  reviewCount       Int         @default(0)
+  categoryId        String
+  category          Category    @relation(fields: [categoryId], references: [id])
+  reviews           Review[]
+  orderItems        OrderItem[]
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@index([categoryId])
+  @@index([isArchived, isFeatured])
+}
+
+model Review {
+  id                 String   @id @default(cuid())
+  productId          String
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating             Int
+  comment            String
+  isVerifiedPurchase Boolean  @default(false)
+  isHidden           Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, isHidden])
+}
+
+model Order {
+  id                String            @id @default(cuid())
+  orderNumber       String            @unique
+  txRef             String            @unique
+  paystackTxId      String?
+  userId            String?
+  user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customerEmail     String
+  customerName      String
+  customerPhone     String
+  shippingAddress   String
+  shippingCity      String
+  shippingState     String
+  shippingPostal    String?
+  shippingCountry   String            @default("Nigeria")
+  subtotalNgn       Int
+  shippingNgn       Int
+  totalNgn          Int
+  currency          String            @default("NGN")
+  paymentStatus     PaymentStatus     @default(PENDING)
+  fulfillmentStatus FulfillmentStatus @default(PENDING)
+  paidAt            DateTime?
+  items             OrderItem[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([paymentStatus, fulfillmentStatus])
+}
+
+model OrderItem {
+  id            String  @id @default(cuid())
+  orderId       String
+  order         Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product @relation(fields: [productId], references: [id])
+  productName   String
+  productVolume String
+  unitPriceNgn  Int
+  quantity      Int
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String   @default("paystack")
+  eventKey    String   @unique
+  txRef       String
+  payloadHash String
+  processedAt DateTime @default(now())
+
+  @@index([txRef])
+}
+
+model StoreSettings {
+  id                       String   @id @default("default")
+  storeName                String   @default("Kora Botanicals")
+  currency                 String   @default("NGN")
+  flatShippingNgn          Int      @default(3500)
+  freeShippingThresholdNgn Int      @default(75000)
+  contactEmail             String   @default("concierge@korabotanicals.com")
+  announcementText         String   @default("Complimentary nationwide delivery on orders above ₦75,000")
+  announcementActive       Boolean  @default(true)
+  updatedAt                DateTime @updatedAt
+}

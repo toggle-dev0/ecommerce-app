@@ -7,7 +7,7 @@ import {
   verifyPassword,
 } from './auth';
 import type { PrismaClient } from '@prisma/client';
-import { getEnv, isNeonAuthConfigured } from './env';
+import { getEnv, isDatabaseConfigured, isNeonAuthConfigured } from './env';
 import { getPrisma } from './prisma';
 import {
   SEED_CATEGORIES,
@@ -50,9 +50,22 @@ const globalForDemo = globalThis as unknown as {
   __koraDbUnavailableUntil?: number;
 };
 
+export class DatabasePersistenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatabasePersistenceError';
+  }
+}
+
 async function resolveActivePrisma(): Promise<PrismaClient | null> {
   const client = getPrisma();
   if (!client) return null;
+
+  // In production (Cloudflare Workers), always use the configured Neon database
+  // rather than silently falling back to ephemeral worker isolate memory.
+  if (process.env.NODE_ENV === 'production' && isDatabaseConfigured()) {
+    return client;
+  }
 
   const now = Date.now();
   if (globalForDemo.__koraDbReadyUntil && now < globalForDemo.__koraDbReadyUntil) {
@@ -1250,6 +1263,12 @@ export async function createPendingOrderFromServerCatalog(input: {
   const txRef = `kora_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
   if (!prisma) {
+    if (process.env.NODE_ENV === 'production' && isDatabaseConfigured()) {
+      throw new DatabasePersistenceError(
+        'Database unavailable: failed to save pending order to Neon.'
+      );
+    }
+
     const state = getDemoState();
     const orderItems = productIds.map((pid) => {
       const qty = consolidated.get(pid) || 0;
@@ -1303,9 +1322,17 @@ export async function createPendingOrderFromServerCatalog(input: {
     return structuredClone(order);
   }
 
-  const dbProducts = await prisma.product.findMany({
-    where: { id: { in: productIds }, isArchived: false },
-  });
+  let dbProducts;
+  try {
+    dbProducts = await prisma.product.findMany({
+      where: { id: { in: productIds }, isArchived: false },
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Database query failed';
+    throw new DatabasePersistenceError(
+      `Failed to verify product catalog in database before checkout: ${detail}`
+    );
+  }
 
   if (dbProducts.length !== productIds.length) {
     throw new Error('One or more selected products are no longer available.');
@@ -1331,29 +1358,37 @@ export async function createPendingOrderFromServerCatalog(input: {
   const totalNgn = subtotalNgn + shippingNgn;
   const orderNumber = `KB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  const created = await prisma.order.create({
-    data: {
-      orderNumber,
-      txRef,
-      userId: input.userId,
-      customerEmail: input.customerEmail,
-      customerName: input.customerName,
-      customerPhone: input.customerPhone,
-      shippingAddress: input.shippingAddress,
-      shippingCity: input.shippingCity,
-      shippingState: input.shippingState,
-      shippingPostal: input.shippingPostal || null,
-      shippingCountry: input.shippingCountry,
-      subtotalNgn,
-      shippingNgn,
-      totalNgn,
-      currency: settings.currency,
-      paymentStatus: 'PENDING',
-      fulfillmentStatus: 'PENDING',
-      items: { create: lineItems },
-    },
-    include: { items: true },
-  });
+  let created;
+  try {
+    created = await prisma.order.create({
+      data: {
+        orderNumber,
+        txRef,
+        userId: input.userId,
+        customerEmail: input.customerEmail,
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+        shippingAddress: input.shippingAddress,
+        shippingCity: input.shippingCity,
+        shippingState: input.shippingState,
+        shippingPostal: input.shippingPostal || null,
+        shippingCountry: input.shippingCountry,
+        subtotalNgn,
+        shippingNgn,
+        totalNgn,
+        currency: settings.currency,
+        paymentStatus: 'PENDING',
+        fulfillmentStatus: 'PENDING',
+        items: { create: lineItems },
+      },
+      include: { items: true },
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Order insert failed';
+    throw new DatabasePersistenceError(
+      `Failed to persist pending order to Neon database: ${detail}`
+    );
+  }
 
   return {
     id: created.id,

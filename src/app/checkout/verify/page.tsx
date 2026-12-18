@@ -121,6 +121,13 @@ function VerifyContent() {
             <p className="text-sm text-[#5A635B]">
               Confirmation sent to {order.customerEmail}. Reference:{' '}
               <span className="font-mono-num text-[#1C241E]">{order.txRef}</span>
+              {order.paystackTxId ? (
+                <>
+                  {' '}
+                  · Transaction ID:{' '}
+                  <span className="font-mono-num text-[#1C241E]">{order.paystackTxId}</span>
+                </>
+              ) : null}
             </p>
           </div>
         </div>

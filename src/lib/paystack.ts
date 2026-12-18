@@ -95,6 +95,7 @@ export async function verifyPaystackTransaction(
     headers: {
       Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
     },
+    cache: 'no-store',
   });
 
   if (!res.ok) return null;

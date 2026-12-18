@@ -18,34 +18,46 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
-let cachedEnv: AppEnv | null = null;
+function readRuntimeVar(key: keyof AppEnv): string | undefined {
+  const fromProcess = process.env[key];
+  if (fromProcess !== undefined && fromProcess !== '') {
+    return fromProcess;
+  }
+
+  // Fallback to Cloudflare Workers runtime binding/secret context if populated by OpenNext
+  const cfContext = (
+    globalThis as unknown as Record<symbol, { env?: Record<string, unknown> }>
+  )[Symbol.for('__cloudflare-context__')];
+  const fromCf = cfContext?.env?.[key];
+  if (typeof fromCf === 'string' && fromCf !== '') {
+    return fromCf;
+  }
+
+  return fromProcess;
+}
 
 export function getEnv(): AppEnv {
-  if (cachedEnv) return cachedEnv;
   const parsed = envSchema.safeParse({
-    APP_URL: process.env.APP_URL,
-    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
-    NEXT_PUBLIC_STORE_CURRENCY: process.env.NEXT_PUBLIC_STORE_CURRENCY || 'NGN',
-    DATABASE_URL: process.env.DATABASE_URL,
-    DIRECT_URL: process.env.DIRECT_URL,
-    NEON_AUTH_BASE_URL: process.env.NEON_AUTH_BASE_URL,
-    NEON_AUTH_COOKIE_SECRET: process.env.NEON_AUTH_COOKIE_SECRET,
-    NEXT_PUBLIC_NEON_AUTH_URL: process.env.NEXT_PUBLIC_NEON_AUTH_URL,
-    NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
-    PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
-    ADMIN_EMAIL: process.env.ADMIN_EMAIL,
-    ADMIN_PASSCODE: process.env.ADMIN_PASSCODE,
-    SESSION_SECRET: process.env.SESSION_SECRET,
+    APP_URL: readRuntimeVar('APP_URL'),
+    NEXT_PUBLIC_APP_URL: readRuntimeVar('NEXT_PUBLIC_APP_URL'),
+    NEXT_PUBLIC_STORE_CURRENCY: readRuntimeVar('NEXT_PUBLIC_STORE_CURRENCY') || 'NGN',
+    DATABASE_URL: readRuntimeVar('DATABASE_URL'),
+    DIRECT_URL: readRuntimeVar('DIRECT_URL'),
+    NEON_AUTH_BASE_URL: readRuntimeVar('NEON_AUTH_BASE_URL'),
+    NEON_AUTH_COOKIE_SECRET: readRuntimeVar('NEON_AUTH_COOKIE_SECRET'),
+    NEXT_PUBLIC_NEON_AUTH_URL: readRuntimeVar('NEXT_PUBLIC_NEON_AUTH_URL'),
+    NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: readRuntimeVar('NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY'),
+    PAYSTACK_SECRET_KEY: readRuntimeVar('PAYSTACK_SECRET_KEY'),
+    ADMIN_EMAIL: readRuntimeVar('ADMIN_EMAIL'),
+    ADMIN_PASSCODE: readRuntimeVar('ADMIN_PASSCODE'),
+    SESSION_SECRET: readRuntimeVar('SESSION_SECRET'),
   });
 
   if (!parsed.success) {
-    console.warn('Environment validation fallback activated.');
-    cachedEnv = envSchema.parse({});
-    return cachedEnv;
+    return envSchema.parse({});
   }
 
-  cachedEnv = parsed.data;
-  return cachedEnv;
+  return parsed.data;
 }
 
 export function isDatabaseConfigured(): boolean {

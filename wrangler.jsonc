@@ -8,6 +8,15 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "kora-botanicals"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
   "vars": {
     "NEXT_PUBLIC_STORE_CURRENCY": "NGN"
   }

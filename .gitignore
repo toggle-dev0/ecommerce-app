@@ -1,4 +1,7 @@
 node_modules/
+.next/
+.open-next/
+.wrangler/
 build/
 dist/
 coverage/
@@ -6,3 +9,4 @@ coverage/
 *.log
 .env*
 !.env.example
+next-env.d.ts
